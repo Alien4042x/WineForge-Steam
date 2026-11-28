@@ -25,6 +25,10 @@ user with mode 0600:
 ```
 
 The native hook embeds a validated descriptor into its in-memory UI rewrite.
+The bootstrap parses the descriptor from current function source text rather
+than compiled literals. CEF can reuse V8 code cache for the same script URL and
+source length after a connection changes. Reused bytecode must not retain the
+previous address, installation ID or token.
 It never starts an unversioned app executable or guesses a server address. The
 app must start/restart its headless service for both app-opened and independently
 started Steam, retain the advertised address for the integration session, and

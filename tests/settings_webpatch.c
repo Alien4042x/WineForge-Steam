@@ -17,8 +17,10 @@ int np_compatsvc_routes(void) { return NP_COMPATSVC_READY; }
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--emit-component")) {
         const char *descriptor = "{\"protocolVersion\":1,\"installationID\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"token\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"baseURL\":\"http://127.0.0.1:31415/v1\"}";
-        printf("globalThis.__WineForgeSteamSettingsPanelV1=%s(%s);\nvar Component=%s;\n",
-               WF_SETTINGS_PANEL_JS, descriptor, NP_WF_OPTIONS_BODY("e", "i"));
+        np_out_t out = {0};
+        assert(out_settings_panel(&out, descriptor));
+        printf("%svar Component=%s;\n", out.buf, NP_WF_OPTIONS_BODY("e", "i"));
+        free(out.buf);
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--check-ui")) {

@@ -243,3 +243,46 @@ test('actual C-expanded Steam component wires AppID and typed settings requests'
   assert.equal(context.Component({ details: { ...details, strCompatToolName: 'foreign-proton' } }), null);
   assert.equal(context.Component({ details: { ...details, strCompatToolName: '', vecPlatforms: ['osx'] } }), null);
 });
+
+test('same-length V8 code cache cannot retain a previous settings descriptor', async () => {
+  const componentPath = process.env.WINEFORGE_SETTINGS_COMPONENT || new URL('../build/settings-component-v1.js', import.meta.url);
+  const native = fs.readFileSync(componentPath, 'utf8');
+  const rotated = { ...config, installationID: 'd'.repeat(64), token: 'e'.repeat(64), baseURL: 'http://127.0.0.1:31416/v1' };
+  assert.ok(native.includes(JSON.stringify(config)), 'The fixture must carry the exact descriptor');
+  const currentSource = native.replace(JSON.stringify(config), JSON.stringify(rotated));
+  assert.equal(currentSource.length, native.length, 'Exercise accepted same-length cached code');
+  const calls = [];
+  const context = descriptor => vm.createContext({
+    fetch: async (url, options) => {
+      calls.push({ url, authorization: options.headers.Authorization });
+      return mockResponse({ ...baseSnapshot(), installationID: descriptor.installationID });
+    }, AbortController, setTimeout, clearTimeout,
+  });
+  const previous = new vm.Script(native);
+  const oldContext = context(config);
+  previous.runInContext(oldContext);
+  await oldContext.__WineForgeSteamSettingsPanelV1.request('730');
+  const current = new vm.Script(currentSource, { cachedData: previous.createCachedData() });
+  assert.equal(current.cachedDataRejected, false, 'The regression must actually consume cached code');
+  const newContext = context(rotated);
+  current.runInContext(newContext);
+  const result = await newContext.__WineForgeSteamSettingsPanelV1.request('730').catch(error => error);
+  assert.equal(calls[1].url, rotated.baseURL + '/games/730/settings');
+  assert.equal(calls[1].authorization, `Bearer ${rotated.token}`);
+  assert.equal(result.installationID, rotated.installationID);
+});
+
+test('the C-expanded bootstrap preserves a missing descriptor as disabled', async () => {
+  const componentPath = process.env.WINEFORGE_SETTINGS_COMPONENT || new URL('../build/settings-component-v1.js', import.meta.url);
+  const native = fs.readFileSync(componentPath, 'utf8');
+  assert.ok(native.includes(JSON.stringify(config)));
+  const context = vm.createContext({ fetch: () => assert.fail('Missing descriptor must not make a request'),
+    AbortController, setTimeout, clearTimeout });
+  vm.runInContext(native.replace(JSON.stringify(config), 'null'), context);
+  const element = root();
+  context.__WineForgeSteamSettingsPanelV1.mount(element,
+    { appID: '730', getLaunchOptions: () => '', setLaunchOptions: () => assert.fail('No options write') });
+  await flush();
+  assert.equal(control(element, 'backend').disabled, true);
+  assert.ok(element.textContent.includes('Open WineForge and restart Steam'));
+});

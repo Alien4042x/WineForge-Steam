@@ -115,6 +115,21 @@ static int out_put(np_out_t *o, const char *p, size_t n) {
     return 1;
 }
 
+static int out_settings_panel(np_out_t *out, const char *json) {
+    static const char prefix[] = "globalThis.__WineForgeSteamSettingsPanelV1=";
+    /* CEF can reuse V8 bytecode for this unchanged URL when source length
+     * matches, retaining an old descriptor literal after reinstall. Keep the
+     * validated JSON in function source and parse its current text at runtime.
+     * Descriptor strings cannot contain a block-comment terminator. */
+    static const char data_prefix[] = "(JSON.parse((function(){/*";
+    static const char data_suffix[] = "*/}).toString().split(\"/*\")[1].split(\"*/\")[0]));\n";
+    return out_put(out, prefix, sizeof(prefix) - 1)
+        && out_put(out, WF_SETTINGS_PANEL_JS, strlen(WF_SETTINGS_PANEL_JS))
+        && out_put(out, data_prefix, sizeof(data_prefix) - 1)
+        && out_put(out, json, strlen(json))
+        && out_put(out, data_suffix, sizeof(data_suffix) - 1);
+}
+
 static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     for (const char *r = replace; *r; r++) {
         if (*r == NP_FALLBACK_TOOL[0]) {
@@ -370,13 +385,9 @@ char *np_webpatch_transform(const uint8_t *src, size_t src_len, size_t *out_len,
     np_out_t out = {0};
     /* App descriptor is read only; absence does not produce settings writes. */
     if (shape) {
-        static const char prefix[] = "globalThis.__WineForgeSteamSettingsPanelV1=";
         char *bridge = wf_settings_bridge_json();
         const char *json = bridge ? bridge : "null";
-        int ok = out_put(&out, prefix, sizeof(prefix) - 1)
-            && out_put(&out, WF_SETTINGS_PANEL_JS, strlen(WF_SETTINGS_PANEL_JS))
-            && out_put(&out, "(", 1) && out_put(&out, json, strlen(json))
-            && out_put(&out, ");\n", 3);
+        int ok = out_settings_panel(&out, json);
         free(bridge);
         if (!ok) { free(out.buf); return NULL; }
     }
