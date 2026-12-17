@@ -12,7 +12,7 @@
   },
   "sourceTreeSHA256": {
     "compat_run.sh": "b0cc9ef8a3ee019d0d1de53752ea071061d9cb35b8930978cd78e9a573298d9c",
-    "settings_panel.js": "a3382dce6eab602f8e56600a6394adb94febfa5d04502031cc8e40bdac881ebc",
+    "settings_panel.js": "873633f4858cb4d40fcb865e7517e3bcb1b1d7f08e659e5616c6773c4f25e59c",
     "src/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "src/NOTICE": "6af9f5747de31e03f8fcd430c3863bc060325a01dd708d9ec11d15baa37d3cde",
     "src/dylib/core/loader.c": "c05f6503caf7c5944ed4f9772253b8f295de57f4e7ea7d040bfb69969ca54a5f",
@@ -61,10 +61,10 @@
     "src/dylib/util/peicon.h": "23b7b2320cd38b0e7631338fdc97c17286fa771e85a19ebe0de9d2950abc5403",
     "src/dylib/util/ptr.h": "ca73f28308dc13e8d9fd7973d66102d9cd61f85567ea36f3b683911ce9015901",
     "src/dylib/version.h": "bc754a978899e206845f37392282b3460626ae8c69bd472a7a54fd56f83fd1de",
-    "src/overlay/overlay_shim.m": "e00defd3531f158f3d21d93ea9dcea9811d09ef3c21e67fde15813781d1a9688",
+    "src/overlay/overlay_shim.m": "9a61bd8644a2d4efd636520f920da502510231f24664220ab92755e791249ca0",
     "src/vendor/cJSON.c": "607e756460fa0de37d20a7a9181f2de29c97bfb7ce5a0e6c2f548243836cd852",
     "src/vendor/cJSON.h": "25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee",
-    "src/overlay/tests/ownership.m": "8348c20c56c9eda15cd4be6ebac4802c3f5b9a956bf99eb2f38fe3a494ed1113",
+    "src/overlay/tests/ownership.m": "0fadc6fd2b4eef42800e85434b508f5cc890a6a5c100e44bbceea2dea501e289",
     "src/overlay/tests/check.h": "08e16daeb52bed5fc65ef81cb2416a01f9ee89a7f0471560ba1beb4075f216f1"
   },
   "overlayPipelineOwnershipFix": {

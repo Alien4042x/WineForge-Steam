@@ -66,7 +66,7 @@
     const use = (key, field, value) => { changes[field] = value; consumed.add(key); };
     const backend = last('CX_GRAPHICS_BACKEND');
     if (backend) {
-      if (['', 'automatic', 'd3dmetal', 'dxmt'].includes(backend.value))
+      if (['', 'automatic', 'd3dmetal', 'dxmt', 'mullion'].includes(backend.value))
         use(backend.key, 'backend', !backend.value || backend.value === 'automatic' ? 'inherit' : backend.value);
       else warnings.push('Unsupported legacy backend was preserved.');
     }
@@ -135,11 +135,12 @@
     const { overrides: o, effective: e } = value;
     const one = (v, values) => values.includes(v);
     const nullableBool = v => v === null || typeof v === 'boolean';
-    if (!o || !e || !one(o.backend, ['inherit', 'd3dmetal', 'dxmt'])
+    if ((value.mullionAvailable !== undefined && typeof value.mullionAvailable !== 'boolean')
+      || !o || !e || !one(o.backend, ['inherit', 'd3dmetal', 'dxmt', 'mullion'])
       || !one(o.upscaling, ['inherit', 'default', 'amd', 'nvidia'])
       || !nullableBool(o.wfusync) || !nullableBool(o.metalHud)
       || !one(o.dxmtSpatial, ['inherit', ...SPATIAL])
-      || !one(e.backend, ['d3dmetal', 'dxmt']) || !one(e.upscaling, ['default', 'amd', 'nvidia'])
+      || !one(e.backend, ['d3dmetal', 'dxmt', 'mullion']) || !one(e.upscaling, ['default', 'amd', 'nvidia'])
       || typeof e.wfusync !== 'boolean' || typeof e.metalHud !== 'boolean' || !SPATIAL.includes(e.dxmtSpatial))
       throw new Error('Unsupported WineForge profile schema.');
     return value;
@@ -222,7 +223,7 @@
         void save({ [field]: value });
       });
     }
-    select('backend', 'Graphics backend', [['inherit', 'Automatic'], ['d3dmetal', 'D3DMetal'], ['dxmt', 'DXMT']]);
+    select('backend', 'Graphics backend', [['inherit', 'Automatic'], ['d3dmetal', 'D3DMetal'], ['dxmt', 'DXMT'], ['mullion', 'Mullion']]);
     select('upscaling', 'Upscaling profile', [['inherit', 'Use WineForge default'], ['amd', 'AMD FSR'], ['nvidia', 'NVIDIA MetalFX']]);
     select('wfusync', 'USync', [['inherit', 'Automatic'], ['on', 'On'], ['off', 'Off']]);
     select('metalHud', 'Metal HUD (FPS)', [['inherit', 'Use WineForge default'], ['on', 'On'], ['off', 'Off']]);
@@ -240,18 +241,28 @@
           const value = current.overrides[field];
           choice.value = ['wfusync', 'metalHud'].includes(field) ? value === null ? 'inherit' : value ? 'on' : 'off' : value;
         }
-        choice.disabled = state.busy || !current || (field === 'dxmtSpatial' && current.effective.backend !== 'dxmt');
+        choice.disabled = state.busy || !current
+          || (field === 'dxmtSpatial' && current.effective.backend !== 'dxmt')
+          || (field === 'upscaling' && current.effective.backend === 'mullion');
+        if (field === 'backend') {
+          const mullion = Array.from(choice.children).find(option => option.value === 'mullion');
+          mullion.disabled = !current?.mullionAvailable;
+          mullion.hidden = mullion.disabled && current?.overrides.backend !== 'mullion';
+        }
         if (field === 'upscaling') {
           for (const option of choice.children) option.disabled = option.hidden || (option.value === 'amd' && current?.effective.backend === 'dxmt');
         }
       }
       if (current) {
         const e = current.effective;
-        effective.textContent = `Effective: ${e.backend === 'dxmt' ? 'DXMT' : 'D3DMetal'} \u00b7 ${e.upscaling} \u00b7 USync ${e.wfusync ? 'on' : 'off'} \u00b7 HUD ${e.metalHud ? 'on' : 'off'}`;
+        effective.textContent = `Effective: ${e.backend === 'dxmt' ? 'DXMT' : e.backend === 'mullion' ? 'Mullion' : 'D3DMetal'} \u00b7 ${e.upscaling} \u00b7 USync ${e.wfusync ? 'on' : 'off'} \u00b7 HUD ${e.metalHud ? 'on' : 'off'}`;
       }
       const preview = previewLegacyLaunchOptions(state.input.getLaunchOptions());
       legacy.textContent = preview.warnings.join(' ');
-      migrate.disabled = state.busy || !current || !Object.keys(preview.changes).length;
+      const unavailable = preview.changes.backend === 'mullion' && !current?.mullionAvailable;
+      if (unavailable || (current?.effective.backend === 'mullion' && !current.mullionAvailable))
+        legacy.textContent += ' Mullion requires a complete ARM runtime.';
+      migrate.disabled = state.busy || !current || unavailable || !Object.keys(preview.changes).length;
       refresh.disabled = state.busy;
     }
     async function load(message) {
@@ -275,7 +286,8 @@
     async function importLegacy() {
       if (state.busy || !state.current || state.disposed) return;
       const before = state.input.getLaunchOptions(), preview = previewLegacyLaunchOptions(before);
-      if (!Object.keys(preview.changes).length) return;
+      if (!Object.keys(preview.changes).length
+        || (preview.changes.backend === 'mullion' && !state.current.mullionAvailable)) return;
       state.busy = true; paint('Importing recognized legacy settings\u2026');
       let message, conflict = false, committed = false;
       try {

@@ -79,11 +79,17 @@ GET does not create a bottle, install Steam, or change a runtime.
 
 | Field | Override values | Meaning |
 | --- | --- | --- |
-| backend | inherit, d3dmetal, dxmt | Automatic uses the existing per-game/global Steam Play/bottle resolver. New default D3DMetal |
+| backend | inherit, d3dmetal, dxmt, mullion | Automatic uses the existing per-game/global Steam Play/bottle resolver. New bottles default to DXMT on ARM and D3DMetal on Intel |
 | upscaling | inherit, default, amd, nvidia | Panel offers WineForge inheritance, AMD FSR and NVIDIA MetalFX. Existing default overrides remain explicit neutral data |
 | wfusync | null, true, false | Protocol v1 retains this field name for saved profile compatibility. It now controls USync through `WINEUSYNC=1/0`. Null uses the existing resolver, including saved explicit `WINEWFUSYNC=0`. New environments default on |
 | metalHud | null, true, false | null uses the existing resolver. Explicit off emits `MTL_HUD_ENABLED=0` |
-| dxmtSpatial | inherit, off, 1.5, 1.72, 2.0, 3.0 (strings) | Independent of NVIDIA profile. Saved while D3DMetal is selected, emitted only for DXMT |
+| dxmtSpatial | inherit, off, 1.5, 1.72, 2.0, 3.0 (strings) | Independent of NVIDIA profile. Saved for other backends, emitted only for DXMT |
+
+The optional top-level boolean `mullionAvailable` enables Mullion selection and
+legacy import when the host verifies the ARM runtime. Older hosts omit this
+field. Saved Mullion profiles remain editable if the runtime is missing.
+Mullion uses the default upscaling profile with DXMT spatial scaling off.
+Switching back restores the saved overrides.
 
 Game override precedes inherited defaults. Keep current advanced-env inheritance
 for untouched fields. An explicit panel on/off change normalizes conflicting

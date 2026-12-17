@@ -48,10 +48,51 @@ test('mount reads canonical settings once and never auto-writes options', async 
   assert.equal(calls.length, 1); assert.equal(calls[0].options.method, 'GET');
   assert.equal(calls[0].options.headers.Authorization, `Bearer ${config.token}`);
   assert.deepEqual(writes, []);
-  assert.deepEqual(control(element, 'backend').children.map(child => child.textContent), ['Automatic', 'D3DMetal', 'DXMT']);
+  assert.deepEqual(control(element, 'backend').children.filter(child => !child.hidden).map(child => child.textContent), ['Automatic', 'D3DMetal', 'DXMT']);
   assert.deepEqual(control(element, 'upscaling').children.filter(child => !child.hidden).map(child => child.textContent), ['Use WineForge default', 'AMD FSR', 'NVIDIA MetalFX']);
   assert.ok(element.textContent.includes('USync'));
   assert.equal(control(element, 'dxmtSpatial').disabled, true);
+});
+
+test('Mullion follows ARM availability and preserves inactive overrides on a round trip', async () => {
+  const current = baseSnapshot(), element = root(), changes = [];
+  current.mullionAvailable = true;
+  current.overrides.dxmtSpatial = '1.72';
+  const panel = api(async (_, options) => {
+    if (options.method === 'PATCH') {
+      const data = JSON.parse(options.body);
+      changes.push(data.changes);
+      current.overrides.backend = current.effective.backend = data.changes.backend;
+    }
+    return mockResponse(current);
+  });
+  panel.mount(element, { appID: '730', getLaunchOptions: () => '' }); await flush();
+  const backend = control(element, 'backend');
+  const mullion = backend.children.find(child => child.value === 'mullion');
+  assert.ok(!mullion.disabled && !mullion.hidden);
+  backend.value = 'mullion'; backend.fire('change'); await flush();
+  assert.match(element.textContent, /Effective: Mullion/);
+  assert.ok(control(element, 'upscaling').disabled && control(element, 'dxmtSpatial').disabled);
+  backend.value = 'dxmt'; backend.fire('change'); await flush();
+  assert.equal(control(element, 'dxmtSpatial').value, '1.72');
+  assert.ok(!control(element, 'dxmtSpatial').disabled && !control(element, 'upscaling').disabled);
+  assert.deepEqual(changes, [{ backend: 'mullion' }, { backend: 'dxmt' }]);
+});
+
+test('missing ARM runtime prevents Mullion imports and allows switching away', async () => {
+  for (const available of [undefined, false]) {
+    const current = baseSnapshot(), element = root();
+    current.mullionAvailable = available;
+    if (available === false) current.overrides.backend = current.effective.backend = 'mullion';
+    const panel = api(async () => mockResponse(current));
+    panel.mount(element, { appID: '730', getLaunchOptions: () => 'CX_GRAPHICS_BACKEND=mullion %command%' });
+    await flush();
+    const backend = control(element, 'backend');
+    const mullion = backend.children.find(child => child.value === 'mullion');
+    assert.ok(!backend.disabled && mullion.disabled);
+    assert.equal(mullion.hidden, available === undefined);
+    assert.ok(button(element, 'Import recognized legacy settings').disabled);
+  }
 });
 
 test('all setting controls send typed changes with revision, never individual ENV', async () => {
@@ -163,7 +204,7 @@ test('missing descriptor makes no request and disables setting controls', async 
 
 test('foreign origin/nonces, unknown protocol and profile values fail closed', async () => {
   for (const bad of [{ protocolVersion: 2 }, { installationID: 'f'.repeat(64) }, { appID: '999' },
-    { revision: 'old' }, { effective: { ...baseSnapshot().effective, backend: 'dxvk' } }]) {
+    { revision: 'old' }, { mullionAvailable: 'true' }, { effective: { ...baseSnapshot().effective, backend: 'dxvk' } }]) {
     const element = root(); api(async () => mockResponse({ ...baseSnapshot(), ...bad })).mount(element,
       { appID: '730', getLaunchOptions: () => '', setLaunchOptions: () => assert.fail('No write') }); await flush();
     assert.equal(control(element, 'backend').disabled, true);

@@ -224,6 +224,15 @@ static int rebuilds(void)
 int main(void)
 {
 	@autoreleasepool {
+		setenv("WINEFORGE_STEAM_BRIDGE", "1", 1);
+		setenv("STEAM_COMPAT_APP_ID", "730", 1);
+		setenv("ACTIVE_GRAPHICS_BACKEND", "mullion", 1);
+		setenv("WINEFORGE_STEAM_OVERLAY", "0", 1);
+		CHECK(!wf_overlay_requested(), "overlay disabled");
+		setenv("WINEFORGE_STEAM_OVERLAY", "1", 1);
+		CHECK(wf_overlay_requested(), "Mullion selected");
+		setenv("ACTIVE_GRAPHICS_BACKEND", "unknown", 1);
+		CHECK(!wf_overlay_requested(), "unknown backend");
 		CHECK(variant_ownership() == 0, "variant ownership");
 		CHECK(buffer_lifetime(NO, NO) == 0, "unretained buffer completion");
 		CHECK(buffer_lifetime(NO, YES) == 0, "unretained buffer discard");

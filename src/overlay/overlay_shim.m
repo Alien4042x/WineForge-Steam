@@ -42,7 +42,7 @@ static int wf_overlay_requested(void)
 
 	if (!enabled || strcmp(enabled, "1") || !bridge || strcmp(bridge, "1") ||
 	    !appid || !*appid || strlen(appid) > 10 || !backend ||
-	    (strcmp(backend, "d3dmetal") && strcmp(backend, "dxmt")))
+	    (strcmp(backend, "d3dmetal") && strcmp(backend, "dxmt") && strcmp(backend, "mullion")))
 		return 0;
 	for (const char *p = appid; *p; ++p) {
 		if (*p < '0' || *p > '9') return 0;

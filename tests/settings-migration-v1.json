@@ -1,5 +1,14 @@
 [
   {
+    "name": "Mullion import preserves game arguments",
+    "before": "CX_GRAPHICS_BACKEND=mullion %command% -game",
+    "safe": true,
+    "changes": {
+      "backend": "mullion"
+    },
+    "after": " %command% -game"
+  },
+  {
     "name": "HUD literal import preserves custom argv",
     "before": "MTL_HUD_ENABLED=1 %command% --arg=\"a b\"",
     "safe": true,
