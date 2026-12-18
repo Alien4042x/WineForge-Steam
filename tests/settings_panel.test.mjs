@@ -49,8 +49,10 @@ test('mount reads canonical settings once and never auto-writes options', async 
   assert.equal(calls[0].options.headers.Authorization, `Bearer ${config.token}`);
   assert.deepEqual(writes, []);
   assert.deepEqual(control(element, 'backend').children.filter(child => !child.hidden).map(child => child.textContent), ['Automatic', 'D3DMetal', 'DXMT']);
-  assert.deepEqual(control(element, 'upscaling').children.filter(child => !child.hidden).map(child => child.textContent), ['Use WineForge default', 'AMD FSR', 'NVIDIA MetalFX']);
+  assert.deepEqual(control(element, 'upscaling').children.filter(child => !child.hidden).map(child => child.textContent), ['Use Hedera default', 'AMD FSR', 'NVIDIA MetalFX']);
   assert.ok(element.textContent.includes('USync'));
+  assert.doesNotMatch(element.textContent, /WineForge/);
+  assert.match(element.textContent, /Use Hedera default/);
   assert.equal(control(element, 'dxmtSpatial').disabled, true);
 });
 
@@ -117,7 +119,7 @@ test('all setting controls send typed changes with revision, never individual EN
   }
 });
 
-test('saved neutral profile stays readable until the user selects WineForge inheritance', async () => {
+test('saved neutral profile stays readable until the user selects Hedera inheritance', async () => {
   const current = baseSnapshot(); current.overrides.upscaling = 'default';
   const calls = [], element = root();
   const panel = api(async (url, options) => {
@@ -199,7 +201,7 @@ test('missing descriptor makes no request and disables setting controls', async 
   const element = root(); api(() => assert.fail('No request without service'), null).mount(element,
     { appID: '730', getLaunchOptions: () => '', setLaunchOptions: () => assert.fail('No write') }); await flush();
   for (const field of ['backend', 'upscaling', 'wfusync', 'metalHud', 'dxmtSpatial']) assert.equal(control(element, field).disabled, true);
-  assert.ok(element.textContent.includes('Open WineForge'));
+  assert.ok(element.textContent.includes('Open Hedera'));
 });
 
 test('foreign origin/nonces, unknown protocol and profile values fail closed', async () => {
@@ -276,7 +278,7 @@ test('actual C-expanded Steam component wires AppID and typed settings requests'
   const component = context.Component({ details }); assert.equal(component.props.className, 'WFSteamPanel');
   const element = root(); component.props.children[1].props.ref(element); await flush();
   assert.equal(calls.length, 1); assert.ok(calls[0].url.endsWith('/games/730/settings'));
-  assert.deepEqual(control(element, 'upscaling').children.filter(child => !child.hidden).map(child => child.textContent), ['Use WineForge default', 'AMD FSR', 'NVIDIA MetalFX']);
+  assert.deepEqual(control(element, 'upscaling').children.filter(child => !child.hidden).map(child => child.textContent), ['Use Hedera default', 'AMD FSR', 'NVIDIA MetalFX']);
   const hud = control(element, 'metalHud'); hud.value = 'on'; hud.fire('change'); await flush();
   assert.equal(calls[1].options.method, 'PATCH');
   assert.deepEqual(JSON.parse(calls[1].options.body).changes, { metalHud: true });
@@ -325,5 +327,5 @@ test('the C-expanded bootstrap preserves a missing descriptor as disabled', asyn
     { appID: '730', getLaunchOptions: () => '', setLaunchOptions: () => assert.fail('No options write') });
   await flush();
   assert.equal(control(element, 'backend').disabled, true);
-  assert.ok(element.textContent.includes('Open WineForge and restart Steam'));
+  assert.ok(element.textContent.includes('Open Hedera and restart Steam'));
 });

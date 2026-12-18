@@ -5,7 +5,7 @@ OUT := build
 MIN_VER := 15.0
 DOBBY := deps/Dobby
 CFLAGS := -arch arm64 -mmacosx-version-min=$(MIN_VER) -std=c17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations -fPIC -MMD -MP -Isrc/dylib -Isrc/vendor -I$(OUT)/generated
-SRCS := core/loader.c core/macho.c resolver/anchor.c resolver/aob.c resolver/resolver.c resolver/sigdb.c util/log.c util/file.c hooks/hooks.c hooks/hook_compat.c hooks/hook_webui.c hooks/hook_webpatch.c hooks/hook_spawn.c hooks/hook_launch.c feats/compat.c feats/webui.c feats/compatsvc.c feats/webpatch.c feats/wineforge.c feats/settings.c
+SRCS := core/loader.c core/macho.c core/island.c resolver/anchor.c resolver/aob.c resolver/resolver.c resolver/sigdb.c util/log.c util/file.c hooks/hooks.c hooks/hook_compat.c hooks/hook_webui.c hooks/hook_webpatch.c hooks/hook_spawn.c hooks/hook_launch.c feats/compat.c feats/webui.c feats/compatsvc.c feats/webpatch.c feats/wineforge.c feats/settings.c
 # Unused upstream SteamUI extension groups are excluded from installation;
 # definitions remain linked for the unchanged shared hooks infrastructure.
 SRCS += hooks/hook_shortcut.c hooks/hook_icon.c util/peicon.c
@@ -20,6 +20,11 @@ $(OUT)/wineforge-client-check: $(CLIENT_CHECK_SRCS) $(OUT)/generated/compat_run.
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wl,-dead_strip $(CLIENT_CHECK_SRCS) -o $@
 	codesign -fs - $@
+.PHONY: tool-discovery-tests
+tool-discovery-tests: $(OUT)/test-tool-discovery
+	$(OUT)/test-tool-discovery
+$(OUT)/test-tool-discovery: tests/tool_discovery.c src/dylib/feats/compatsvc.c src/dylib/feats/compat.c src/dylib/feats/compat.h $(OUT)/generated/compat_run.h
+	$(CC) $(CFLAGS) -Wl,-dead_strip $< -o $@
 client-check-tests: $(OUT)/test-client-check
 	$(OUT)/test-client-check
 $(OUT)/test-client-check: tests/client_check.c $(CLIENT_CHECK_SRCS) $(OUT)/generated/compat_run.h
@@ -27,6 +32,7 @@ $(OUT)/test-client-check: tests/client_check.c $(CLIENT_CHECK_SRCS) $(OUT)/gener
 	$(CC) $(CFLAGS) -Wl,-dead_strip tests/client_check.c $(filter-out probe_anchors.c,$(CLIENT_CHECK_SRCS)) -o $@
 settings-tests: $(OUT)/test-settings-webpatch $(OUT)/settings-component-v1.js
 	$(OUT)/test-settings-webpatch
+	WINEFORGE_PANEL_TEST="$(abspath $(OUT)/test-settings-webpatch)" node --test tests/local-platform.test.mjs
 	WINEFORGE_SETTINGS_COMPONENT="$(abspath $(OUT)/settings-component-v1.js)" node --test tests/settings_panel.test.mjs
 SETTINGS_TEST_SRCS := tests/settings_webpatch.c src/dylib/util/file.c
 $(OUT)/test-settings-webpatch: $(SETTINGS_TEST_SRCS) src/dylib/feats/webpatch.c src/dylib/hooks/hook_webpatch.c $(wildcard src/dylib/feats/*.h src/dylib/util/*.h) $(OUT)/generated/settings_panel.h
@@ -51,6 +57,10 @@ $(OUT)/feats/compat.o: $(OUT)/generated/compat_run.h
 $(OUT)/generated/settings_panel.h: settings_panel.js src/dylib/embed_script.py
 	@mkdir -p $(dir $@)
 	python3 src/dylib/embed_script.py $< $@ WF_SETTINGS_PANEL_JS
+$(OUT)/generated/compat_selection.h: compat_selection.js src/dylib/embed_script.py
+	@mkdir -p $(dir $@)
+	python3 src/dylib/embed_script.py $< $@ WF_COMPAT_SELECTION_JS
+$(OUT)/feats/webpatch.o $(OUT)/test-settings-webpatch: $(OUT)/generated/compat_selection.h
 $(OUT)/feats/webpatch.o: $(OUT)/generated/settings_panel.h
 $(OUT)/%.o: src/dylib/%.c
 	@mkdir -p $(dir $@)
@@ -89,3 +99,11 @@ overlay-tests: $(OUT)/overlay-ownership.arm64 $(OUT)/overlay-ownership.x86_64
 $(OUT)/overlay-ownership.%: src/overlay/tests/ownership.m src/overlay/tests/check.h src/overlay/overlay_shim.m
 	@mkdir -p $(dir $@)
 	$(CC) -arch $* -mmacosx-version-min=$(MIN_VER) -O2 -fblocks -fno-objc-arc -Wall -Wextra -Wno-deprecated-declarations -o $@ $< -framework Foundation -framework Metal -framework QuartzCore -framework AppKit
+
+# Read-only platform diagnostic. This tool is not installed with the client.
+.PHONY: appinfo-tests
+appinfo-tests: $(OUT)/appinfo-platform
+	python3 tests/appinfo-platform.py
+$(OUT)/appinfo-platform: tests/appinfo-platform.swift
+	@mkdir -p $(OUT)
+	xcrun swiftc -module-cache-path $(OUT)/swift-cache -O $< -o $@

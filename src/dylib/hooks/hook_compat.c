@@ -22,7 +22,13 @@ static void *hook_CCompatManager_Init(void *self, void *arg1) {
     }
     void *ret = orig(self, arg1);
 
-    np_compat_force_enable(self);
+    // Some builds resolve this to a CLoadLocalToolListJob method. self is the job there.
+    static const char once = 0;
+    if (np_log_first_hit(&once, 0))
+        NP_LOG("hook_CCompatManager_Init: called on %s", np_compat_is_manager(self)
+               ? "the manager" : "something other than the manager, flag left alone");
+    if (np_compat_is_manager(self))
+        np_compat_force_enable(self);
 
     return ret;
 }
@@ -39,17 +45,15 @@ static bool hook_CCompatManager_BIsEnabled(void *self, uint32_t appid) {
         return false;
     }
     np_compat_force_enable(self);
-    np_compat_register_wineforge(self);
+    np_compat_observe_wineforge(self);
     return orig(self, appid);
 }
 
-void np_hooks_compat_set_helpers(uintptr_t yld_register_tool,
-                                 uintptr_t get_valid_platforms,
+void np_hooks_compat_set_helpers(uintptr_t get_valid_platforms,
                                  uintptr_t find_tool_for_target_app,
                                  uintptr_t set_compat_tool_mapping,
                                  uintptr_t find_mapping,
                                  uintptr_t get_wildcard_mapping) {
-    np_compat_set_register_fn(yld_register_tool);
     np_compat_set_valid_platforms_fn(get_valid_platforms);
     np_compat_set_find_tool_fn(find_tool_for_target_app);
     np_compat_set_mapping_fn(set_compat_tool_mapping);

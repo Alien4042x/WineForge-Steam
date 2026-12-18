@@ -1,12 +1,18 @@
 # WineForge-Steam
 
-Native macOS Steam integration for WineForge. This project contains the Steam client hook, the Metal overlay shim, per-game settings UI and the compatibility-tool entry script.
+Native macOS Steam integration for WineForge and Hedera. This project contains the Steam client hook, the Metal overlay shim, per-game settings UI and the compatibility-tool entry script.
 
 > **Status: Experimental.** Bugs, incomplete behavior and compatibility issues may occur. Client compatibility is checked automatically. Steam updates that change the required interfaces can still require a profile or hook fix.
 
 The hook and shim build separately from Wine. A compatible host application provides installation, game environments and the authenticated local settings service.
 
 This is an unofficial integration based on [NotProton](https://github.com/NotProtonNot/NotProton). It is not endorsed by Valve.
+
+## Opening Steam with Hedera
+
+With an external connection, quit Steam completely and choose **Steam Play → Games → Open native Steam** in Hedera. Then use the Steam library as usual. This mode leaves Steam.app unchanged, so the original Dock icon opens a regular Steam session.
+
+If you installed Hedera's Dock integration, you can start Steam with Windows game support from its original icon. This mode modifies Steam.app and signs it locally.
 
 ## Project boundaries
 
@@ -107,18 +113,17 @@ make client-check client-check-tests
 build/wineforge-client-check --json /path/to/steamclient.dylib profiles/625715ada315323351ada75a077142c15d4b742be2db9e63ec354828082ab194/client-profile.json
 ```
 
-Run the settings panel and migration tests without Steam or Wine:
+Run the settings, tool discovery and platform tests without Steam or Wine.
 
 ```sh
-make settings-tests
+make settings-tests tool-discovery-tests appinfo-tests
 ```
 
-This target generates the embedded native component required by the JavaScript
-tests. It does not fetch Dobby or install a hook.
+These tests cover the embedded settings panel, the first compatibility query at startup, and platform detection using local fixtures. The platform tests use the Swift compiler. The tests run without fetching Dobby or installing a hook.
 
 ## Sources and licenses
 
-The [NotProton source](https://github.com/NotProtonNot/NotProton) is pinned to commit [05a27874798ffbffb8e64a37595bde6f16d5320a](https://github.com/NotProtonNot/NotProton/commit/05a27874798ffbffb8e64a37595bde6f16d5320a). Dobby is pinned to `5dfc8546954ce3b3198132ab13fddb89ee92cdd7`.
+The native client uses [NotProton v1.3.1](https://github.com/NotProtonNot/NotProton/tree/v1.3.1) for compatibility manager initialization, client recognition and the tool picker. [Source notes](THIRD_PARTY.md) track the retained overlay and the separate Wine components. Dobby is pinned to `5dfc8546954ce3b3198132ab13fddb89ee92cdd7`.
 
 Original copyright notices and license files are retained. WineForge adaptations carry `WineForge-Internal` markers. See [third-party notices](THIRD_PARTY.md) and [source provenance](provenance.json).
 

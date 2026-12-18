@@ -3,6 +3,7 @@
 #include "../util/log.h"
 #include "settings.h"
 #include "settings_panel.h"
+#include "compat_selection.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -167,7 +168,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "(0," RT ".jsx)(\"style\",{children:" NP_WF_OPTIONS_CSS "})," \
     "(0," RT ".jsx)(\"div\",{ref:n=>{const a=globalThis.__WineForgeSteamSettingsPanelV1;" \
     "if(!n){if(mounted)a?.unmount(mounted);return}mounted=n;" \
-    "if(!a){n.textContent=\"WineForge settings bridge is unavailable.\";return}" \
+    "if(!a){n.textContent=\"Hedera settings bridge is unavailable.\";return}" \
     "a.mount(n,{appID:t.unAppID,getLaunchOptions:()=>t.strLaunchOptions||\"\"," \
     "setLaunchOptions:v=>SteamClient.Apps.SetAppLaunchOptions(t.unAppID,v)})}})]})}"
 
@@ -212,7 +213,7 @@ static const np_gate_t g_gates_forcetool[] = {
       "!s.local_per_client_data?.installed&&"
       "s.most_available_per_client_data?.is_invalid_os_type&&(0,n.jsx)(U,{})", 1 },
     { "(0,h.we)(\"#GameList_Entry_Invalid_OSType2\")",
-      "\"Enable WineForge under Properties > Compatibility to install and run "
+      "\"Enable Hedera under Properties > Compatibility to install and run "
       "the Windows version.\"", 1 },
 };
 
@@ -227,14 +228,14 @@ static const np_gate_t g_gates_selecttool[] = {
     { "Compatibility:{visible:" NP_C1 "&&(0," NP_C2 ".CI)(),title:",
       "Compatibility:{visible:" NP_C1 "&&true,title:", 1 },
     // Only the per-game inherited row is renamed. The global default picker
-    // and the explicit WineForge tool entry keep their Steam semantics.
+    // and the explicit Hedera tool entry keep their Steam semantics.
     { "function g(A){const{label:b,nAppId:f}=A,",
       "function g(A){const{label:b,nAppId:f}=A,", 1 },
     { "const E=d(D.data.default_tool_identifier,D.data);return E?y.unshift({data:\"\",label:(0,i.we)"
       "(\"#Settings_SteamPlay_DefaultToolEntry\",E)})",
       "const E=d(D.data.default_tool_identifier,D.data);return E?y.unshift({data:\"\",label:"
       "f&&D.data.default_tool_identifier===\"" NP_FALLBACK_TOOL "\"?"
-      "(0,i.we)(\"#Settings_RemotePlay_HDRMode_Auto\")+\" (WineForge)\":"
+      "(0,i.we)(\"#Settings_RemotePlay_HDRMode_Auto\")+\" (Hedera)\":"
       "(0,i.we)(\"#Settings_SteamPlay_DefaultToolEntry\",E)})", 1 },
     { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C4 ".XY,{label:(0," NP_C5 ".we)"
       "(\"#Settings_SteamPlay_SteamPlay\"),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{details:" NP_C2 ".details}),"
@@ -255,8 +256,49 @@ static const np_gate_t g_gates_selecttool[] = {
       NP_C1 ".most_available_per_client_data?.is_invalid_os_type&&"
       "(0," NP_C2 ".jsx)(" NP_C3 ",{})", 1 },
     { "(0," NP_C1 ".we)(\"#GameList_Entry_Invalid_OSType2\")",
-      "\"Enable WineForge under Properties > Compatibility to install and run "
+      "\"Enable Hedera under Properties > Compatibility to install and run "
       "the Windows version.\"", 1 },
+};
+
+/* Per-game tool query and UI layout adapted from NotProton v1.3.1.
+ * Keep the picker, its change handler and the original per-client flags.
+ * The local decision only applies to the matched per-game layout. */
+#define WF_LOCAL_PLATFORM \
+    "get is_invalid_os_type(){return WFSteamCompat.invalid(this,this.most_available_per_client_data.is_invalid_os_type)}"
+
+static const np_gate_t g_gates_selecttool_ui[] = {
+    { NP_C1 "()&&" NP_C2 ".push({title:" NP_C3 "(`#AppProperties_CompatibilityPage`)",
+      "true&&" NP_C2 ".push({title:" NP_C3 "(`#AppProperties_CompatibilityPage`)", 2 },
+    { "Compatibility:{visible:" NP_C1 "&&" NP_C2 "(),title:",
+      "Compatibility:{visible:" NP_C1 "&&true,title:", 1 },
+    { "function " NP_C1 "(" NP_C2 "){let " NP_C3 "=" NP_C2 "?.details?.unAppID;return " NP_C3
+      "?(0," NP_C4 ".jsx)(" NP_C5 ",{nAppId:" NP_C3 ",label:" NP_C6
+      "(`#AppProperties_Compat_SelectTool`)}):null}", NULL, 1 },
+    { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C4 ",{label:" NP_C5
+      "(`#Settings_SteamPlay_SteamPlay`),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{details:" NP_C2 ".details}),"
+      "(0," NP_C3 ".jsx)(" NP_C7 ",{setting:`compat_show_all_tools`,label:" NP_C5
+      "(`#Settings_SteamPlay_ShowAll`),feature:7})]})}",
+      NP_WF_OPTIONS_STATEMENT
+      "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C3 ".Fragment,{children:["
+      "(0," NP_C3 ".jsxs)(" NP_C4 ",{label:" NP_C5
+      "(`#Settings_SteamPlay_SteamPlay`),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{details:" NP_C2 ".details}),"
+      "(0," NP_C3 ".jsx)(" NP_C7 ",{setting:`compat_show_all_tools`,label:" NP_C5
+      "(`#Settings_SteamPlay_ShowAll`),feature:7})]}),"
+      "(0," NP_C3 ".jsx)(WFSteamOpts,{details:WFSteamCompat.details(" NP_C2 ".details)})]})}", 1 },
+    { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C4 ",{label:" NP_C5
+      "(`#Settings_SteamPlay_SteamPlay`),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{}),"
+      "(0," NP_C3 ".jsx)(" NP_C7 ",{setting:`compat_show_all_tools`,label:" NP_C5
+      "(`#Settings_SteamPlay_ShowAll`),feature:7})]})}",
+      NULL, 1 },
+    { "[" NP_C1 "," NP_C2 "]=" NP_C3 "(" NP_C4 ");if(" NP_C1 ".isLoading||!" NP_C1
+      ".data?.tools?.length)return null;",
+      "[" NP_C1 "," NP_C2 "]=WFSteamCompat.observe(" NP_C3 "(" NP_C4 ")," NP_C4 ");if(" NP_C1
+      ".isLoading||!" NP_C1 ".data?.tools?.length)return null;", 1 },
+    { "get is_invalid_os_type(){return this.most_available_per_client_data.is_invalid_os_type}",
+      WF_LOCAL_PLATFORM, 1 },
+    { NP_C1 ".is_invalid_os_type&&(0," NP_C2 ".jsx)(" NP_C3 ",{})",
+      NULL, 1 },
+    { NP_C1 "(`#GameList_Entry_Invalid_OSType2`)", NULL, 1 },
 };
 
 static const np_gate_t g_fixes[] = {
@@ -297,8 +339,10 @@ typedef struct {
 static const np_ui_shape_t g_shapes[] = {
     { NP_SHAPE_FORCETOOL,  "#AppProperties_CompatilibityForceTool",
       g_gates_forcetool,  sizeof(g_gates_forcetool) / sizeof(g_gates_forcetool[0]) },
-    { NP_SHAPE_SELECTTOOL, "#AppProperties_Compat_SelectTool",
+    { NP_SHAPE_SELECTTOOL, "\"#AppProperties_Compat_SelectTool\"",
       g_gates_selecttool, sizeof(g_gates_selecttool) / sizeof(g_gates_selecttool[0]) },
+    { NP_SHAPE_SELECTTOOL, "`#AppProperties_Compat_SelectTool`",
+      g_gates_selecttool_ui, sizeof(g_gates_selecttool_ui) / sizeof(g_gates_selecttool_ui[0]) },
 };
 #define NP_SHAPE_COUNT (sizeof(g_shapes) / sizeof(g_shapes[0]))
 
@@ -348,6 +392,9 @@ char *np_webpatch_transform(const uint8_t *src, size_t src_len, size_t *out_len,
         }
         shape = &g_shapes[i];
     }
+    /* Unrecognized quoting must not fall through to the unrelated fixes. */
+    if (!shape && count_matches(s, src_len, "#AppProperties_Compat_SelectTool"))
+        return NULL;
     int    fix_on[NP_FIX_COUNT];
     size_t fix_live = 0;
     for (size_t f = 0; f < NP_FIX_COUNT; f++) {
@@ -383,6 +430,11 @@ char *np_webpatch_transform(const uint8_t *src, size_t src_len, size_t *out_len,
     }
 
     np_out_t out = {0};
+    if (shape && shape->gates == g_gates_selecttool_ui &&
+        !out_put(&out, WF_COMPAT_SELECTION_JS, strlen(WF_COMPAT_SELECTION_JS))) {
+        free(out.buf);
+        return NULL;
+    }
     /* App descriptor is read only; absence does not produce settings writes. */
     if (shape) {
         char *bridge = wf_settings_bridge_json();
@@ -396,6 +448,8 @@ char *np_webpatch_transform(const uint8_t *src, size_t src_len, size_t *out_len,
         const np_gate_t *hit = NULL;
         size_t used = 0;
         for (size_t g = 0; shape && g < shape->count; g++) {
+            /* Validation-only entries participate in the exact-count checks above. */
+            if (!shape->gates[g].replace) continue;
             used = match_at(s, src_len, i, shape->gates[g].find, caps);
             if (used) { hit = &shape->gates[g]; break; }
         }

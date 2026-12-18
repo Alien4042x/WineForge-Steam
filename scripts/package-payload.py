@@ -70,10 +70,11 @@ manifest = {
     },
     'source': {
         'notprotonCommit': provenance['notproton']['commit'],
+        'nativeUpdate': provenance['nativeUpdate'],
         'dobbyCommit': provenance['dobby']['commit'],
         'provenanceSHA256': sha(root / 'provenance.json'),
         'overlay': {
-            'notprotonCommit': provenance['notproton']['commit'],
+            'notprotonCommit': provenance['nativeUpdate']['previous']['commit'],
             'source': 'src/overlay/overlay_shim.m',
             'sourceSha256': sha(root / 'src/overlay/overlay_shim.m'),
             'pipelineOwnershipFix': provenance['overlayPipelineOwnershipFix'],

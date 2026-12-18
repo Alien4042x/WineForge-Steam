@@ -30,8 +30,7 @@ np_patch_entry_t *np_hooks_compat_defs(void);
 
 void np_hooks_compat_publish_originals(void);
 
-void np_hooks_compat_set_helpers(uintptr_t yld_register_tool,
-                                 uintptr_t get_valid_platforms,
+void np_hooks_compat_set_helpers(uintptr_t get_valid_platforms,
                                  uintptr_t find_tool_for_target_app,
                                  uintptr_t set_compat_tool_mapping,
                                  uintptr_t find_mapping,

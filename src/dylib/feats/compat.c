@@ -3,9 +3,13 @@
 #include "wineforge.h"
 #include "../util/log.h"
 #include "../util/file.h"
+#include "../resolver/anchor.h"
+#include "../core/island.h"
+#include "../core/macho.h"
 
 #include <dirent.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,8 +26,6 @@
 
 #define COMPAT_MANAGER_ENABLED_OFF  0x7B0
 #define COMPAT_TOOL_STRIDE          0x130
-#define COMPAT_TOOL_FLAGS_OFF       0x28  // bit 0: tool needs no downloaded app
-#define COMPAT_TOOL_FLAG_NO_APP     0x1
 #define COMPAT_TOOL_FROM_OSLIST_OFF 0x70
 #define COMPAT_TOOL_TO_OSLIST_OFF   0x78
 
@@ -75,6 +77,7 @@ static int ensure_dir(const char *path) {
 }
 
 static int32_t g_tool_shift;
+static int32_t g_head_shift;
 
 // LDR Wt,[X0,#imm]. Writes the byte offset and destination register.
 static int ldr32_from_x0(uint32_t w, uint32_t *off, uint32_t *rt) {
@@ -268,8 +271,73 @@ uint32_t np_compat_enabled_off(void) {
 }
 
 uint32_t np_compat_tool_off(uint32_t reference_off) {
-    if (reference_off < COMPAT_TOOL_INSTALL_OFF) return reference_off;
+    if (reference_off < COMPAT_TOOL_HEAD_OFF) return reference_off;
+    if (reference_off < COMPAT_TOOL_INSTALL_OFF)
+        return (uint32_t)((int32_t)reference_off + g_head_shift);
     return (uint32_t)((int32_t)reference_off + g_tool_shift);
+}
+
+/* Tool record layout support adapted from NotProton cfad0baaabd8cc447cc6362009c29e7013015e72 (GPLv3). */
+// LDR Xt,[Xn,#imm] or LDR Xt,[Xn,#imm]!. Writes the base register and the offset.
+static int ldr64_any(uint32_t w, uint32_t *base, int32_t *off) {
+    if ((w & 0xFFC00000u) == 0xF9400000u) {
+        *base = (w >> 5) & 0x1Fu;
+        *off = (int32_t)(((w >> 10) & 0xFFFu) * 8u);
+        return 1;
+    }
+    if ((w & 0xFFE00C00u) == 0xF8400C00u) {
+        int32_t imm = (int32_t)((w >> 12) & 0x1FFu);
+        *base = (w >> 5) & 0x1Fu;
+        *off = imm & 0x100 ? imm - 0x200 : imm;
+        return 1;
+    }
+    return 0;
+}
+
+int np_compat_probe_head_shift(uintptr_t yld_register_tool) {
+    g_head_shift = 0;
+    if (!yld_register_tool) return 0;
+
+    const uint32_t *code = (const uint32_t *)yld_register_tool;
+    uint32_t holds = 1u << 1;
+    for (int i = 0; i < 64; i++) {
+        uint32_t w = code[i], base;
+        int32_t off;
+        if ((w & 0xFFE0FFE0u) == 0xAA0003E0u) {
+            uint32_t rd = w & 0x1Fu, rm = (w >> 16) & 0x1Fu;
+            holds = (holds & ~(1u << rd)) | ((holds >> rm & 1u) << rd);
+            continue;
+        }
+        if ((w & 0xFC000000u) == 0x94000000u || (w & 0xFFFFFC1Fu) == 0xD63F0000u) {
+            holds &= ~0x7FFFFu;
+            continue;
+        }
+        if ((w & 0x7F800000u) == 0x52800000u || (w & 0x7F800000u) == 0x12800000u) {
+            holds &= ~(1u << (w & 0x1Fu));
+            continue;
+        }
+        if (!ldr64_any(w, &base, &off) || !(holds >> base & 1u)) continue;
+
+        int32_t shift = off - COMPAT_TOOL_NAME_OFF;
+        if (shift < 0 || shift % 8 || shift > g_tool_shift) {
+            NP_ERR("np_compat_probe_head_shift: the name loads from +0x%x, which leaves the "
+                   "head %+d against a tail of %+d", (unsigned)off, shift, g_tool_shift);
+            return 0;
+        }
+        g_head_shift = shift;
+        if (shift)
+            NP_LOG("np_compat_probe_head_shift: tool fields from +0x%x to install are %+d "
+                   "from the baseline (name 0x%x)", COMPAT_TOOL_HEAD_OFF, shift, (unsigned)off);
+        return 1;
+    }
+    NP_WARN("np_compat_probe_head_shift: no name load from the tool in 0x%lx",
+            (unsigned long)yld_register_tool);
+    return 0;
+}
+
+const char *np_compat_tool_name(const void *tool) {
+    if (!tool) return NULL;
+    return *(const char *const *)((const uint8_t *)tool + np_compat_tool_off(COMPAT_TOOL_NAME_OFF));
 }
 
 size_t np_compat_tool_stride(void) {
@@ -302,7 +370,6 @@ typedef struct {
     char dir[640];
 } tool_entry_t;
 
-// Steam keeps pointers into g_tools.
 static tool_entry_t *g_tools;
 static int g_tool_count;
 static int g_tool_cap;
@@ -623,6 +690,65 @@ void np_compat_force_enable(void *compat_mgr) {
                off);
 }
 
+#define MANAGER_TYPE "14CCompatManager"
+static uintptr_t g_manager_vptr;
+
+bool np_compat_is_manager(const void *obj) {
+    return obj && g_manager_vptr && *(const uintptr_t *)obj == g_manager_vptr;
+}
+
+static uint64_t enabled_getter(void *compat_mgr) {
+    // Other callers can land here too, they just get the real value.
+    if (!np_compat_is_manager(compat_mgr))
+        return ((const uint8_t *)compat_mgr)[np_compat_enabled_off()];
+    static const char once = 0;
+    if (np_log_first_hit(&once, 0))
+        NP_LOG("np_compat_bind_manager: first enabled query, the flag was %u",
+               ((const uint8_t *)compat_mgr)[np_compat_enabled_off()]);
+    np_compat_force_enable(compat_mgr);
+    return 1;
+}
+
+// LDRB W0,[X0,#flag] then RET.
+static int is_enabled_getter(uintptr_t fn) {
+    const uint32_t *w = (const uint32_t *)fn;
+    return w[0] == (0x39400000u | (np_compat_enabled_off() << 10)) && w[1] == 0xD65F03C0u;
+}
+
+int np_compat_bind_manager(const struct mach_header_64 *mh, intptr_t slide,
+                           uintptr_t bis_enabled) {
+    uintptr_t text = 0;
+    size_t text_sz = 0;
+    if (!mh || !bis_enabled ||
+        np_get_section_containing(mh, slide, bis_enabled, &text, &text_sz) != 0)
+        return 0;
+    uintptr_t vptr = np_rtti_vptr(mh, slide, text, text_sz, MANAGER_TYPE);
+    if (!vptr) {
+        NP_WARN("np_compat_bind_manager: no %s vtable", MANAGER_TYPE);
+        return 0;
+    }
+    g_manager_vptr = vptr;
+
+    // Post-logon calls slot 0 once and skips the compat pass on a 0.
+    uintptr_t *slot = (uintptr_t *)vptr;
+    uintptr_t fn = *slot;
+    if (fn < text || text_sz < 2 * sizeof(uint32_t) ||
+        fn - text > text_sz - 2 * sizeof(uint32_t) || !is_enabled_getter(fn)) {
+        NP_WARN("np_compat_bind_manager: the first virtual at 0x%lx does not read the "
+                "enabled flag at 0x%x, leaving it alone", (unsigned long)fn,
+                np_compat_enabled_off());
+        return 0;
+    }
+    if (!np_redirect_code(fn, (void *)enabled_getter, "CCompatManager enabled query")) {
+        NP_WARN("np_compat_bind_manager: the enabled query at 0x%lx cannot be redirected",
+                (unsigned long)fn);
+        return 0;
+    }
+    NP_LOG("np_compat_bind_manager: enabled query answered here from now on "
+           "(vtable 0x%lx, flag 0x%x)", (unsigned long)vptr, np_compat_enabled_off());
+    return 1;
+}
+
 typedef uint32_t (*fn_GetValidPlatforms)(void *compat_mgr, uint32_t appid);
 static fn_GetValidPlatforms g_get_valid_platforms;
 
@@ -723,14 +849,7 @@ void np_compat_map_tool(void *compat_mgr, uint32_t appid, const char *tool_name)
                         : COMPAT_MAPPING_PRIORITY_GLOBAL);
 }
 
-typedef void (*fn_YldRegisterTool)(void *compat_mgr, void *tool);
-static fn_YldRegisterTool g_yld_register_tool;
-
-void np_compat_set_register_fn(uintptr_t yld_register_tool) {
-    g_yld_register_tool = (fn_YldRegisterTool)yld_register_tool;
-}
-
-static void *g_manager;
+static _Atomic(void *) g_manager;
 
 void *np_compat_manager(void) {
     return g_manager;
@@ -739,7 +858,8 @@ void *np_compat_manager(void) {
 int np_compat_app_runs_tool(uint32_t appid) {
     const uint8_t *tool = np_compat_tool_for_app(g_manager, appid);
 
-    return tool && is_tool_name(*(const char *const *)(tool + COMPAT_TOOL_NAME_OFF));
+    const char *name = np_compat_tool_name(tool);
+    return name && is_tool_name(name);
 }
 
 static void *find_tool(void *compat_mgr, const char *wanted) {
@@ -758,67 +878,31 @@ static void *find_tool(void *compat_mgr, const char *wanted) {
 
     for (uint32_t i = 0; i < count; i++) {
         uint8_t *entry = array + (size_t)i * np_compat_tool_stride();
-        const char *name = *(const char **)(entry + COMPAT_TOOL_NAME_OFF);
+        const char *name = np_compat_tool_name(entry);
         if (name && strcmp(name, wanted) == 0)
             return entry;
     }
     return NULL;
 }
 
-void np_compat_register_wineforge(void *compat_mgr) {
-    static int registered = 0;
+// Steam owns registration through compatibilitytools.d. A lookup can run
+// before discovery finishes. Keep waiting for the exact entry in this manager.
+void np_compat_observe_wineforge(void *compat_mgr) {
+    static _Atomic(void *) confirmed;
+    if (!compat_mgr) return;
+    g_manager = compat_mgr;
+    if (confirmed == compat_mgr) return;
 
-    // Every compat query arrives on the instance the properties page reads, which is
-    // the one the tool list has to be enumerated from.
-    if (compat_mgr)
-        g_manager = compat_mgr;
-
-    if (registered || !compat_mgr || !g_yld_register_tool)
-        return;
     load_tool_list_once();
-    /* WineForge-Internal: native-steam/require-owned-tool-before-registration-v1. */
     if (g_tool_count != 1 || strcmp(g_tools[0].name, TOOL_DIR_NAME)) return;
-    registered = 1;
-
-    // YldRegisterTool copies a whole entry out of this buffer and keeps the string
-    // pointers as-is, which is why the strings live in g_tools and why each buffer
-    // carries headroom for a client that inserted a field. to_oslist=macos passes
-    // the registration gate, from_oslist=windows intersects the app mask so the
-    // dropdown keeps it, and appid 0 marks a manager-local tool the resolver routes
-    // to the local run script.
-    uint8_t (*buffers)[COMPAT_TOOL_STRIDE + 64] = calloc((size_t)g_tool_count, sizeof(*buffers));
-    if (g_tool_count && !buffers) {
-        NP_WARN("np_compat_register_wineforge: out of memory, no tool registered");
+    if (!find_tool(compat_mgr, TOOL_DIR_NAME)) {
+        NP_LOG_FIRST("Waiting for Steam to publish " TOOL_DIR_NAME);
         return;
     }
-    static const char from_oslist[] = "windows";
-    static const char to_oslist[]   = "macos";
 
-    for (int i = 0; i < g_tool_count; i++) {
-        const tool_entry_t *t = &g_tools[i];
-
-        if (find_tool(compat_mgr, t->name)) {
-            NP_LOG("np_compat_register_wineforge: %s already registered from disk, "
-                   "skipping the runtime entry", t->name);
-            wf_note_tool_registered();
-            continue;
-        }
-
-        uint8_t *tool = buffers[i];
-        memset(tool, 0, sizeof(buffers[i]));
-        *(uint32_t *)(tool + COMPAT_TOOL_FLAGS_OFF)      = COMPAT_TOOL_FLAG_NO_APP;
-        *(const char **)(tool + COMPAT_TOOL_NAME_OFF)    = t->name;
-        *(const char **)(tool + COMPAT_TOOL_DISPLAY_OFF) = t->display;
-        *(const char **)(tool + np_compat_tool_off(COMPAT_TOOL_INSTALL_OFF)) = t->dir;
-        *(uint32_t *)(tool + np_compat_tool_off(COMPAT_TOOL_APPID_OFF)) = 0;
-        *(const char **)(tool + np_compat_tool_off(COMPAT_TOOL_FROM_OSLIST_OFF)) = from_oslist;
-        *(const char **)(tool + np_compat_tool_off(COMPAT_TOOL_TO_OSLIST_OFF))   = to_oslist;
-
-        g_yld_register_tool(compat_mgr, tool);
-        if (find_tool(compat_mgr, t->name)) wf_note_tool_registered();
-        NP_LOG("np_compat_register_wineforge: registered %s (build %s) into manager 0x%llx",
-               t->name, t->build, (unsigned long long)(uintptr_t)compat_mgr);
-    }
+    if (atomic_exchange(&confirmed, compat_mgr) == compat_mgr) return;
+    wf_note_tool_registered();
+    NP_LOG("Confirmed " TOOL_DIR_NAME " from Steam's compatibility tool list");
 }
 
 const char *np_compat_fallback_tool_name(void) {

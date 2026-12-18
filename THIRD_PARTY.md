@@ -1,6 +1,8 @@
 # Third-party sources
 
-The native hook, overlay shim and embedded integration code derive from [NotProton](https://github.com/NotProtonNot/NotProton) v1.1.0 at commit [05a27874798ffbffb8e64a37595bde6f16d5320a](https://github.com/NotProtonNot/NotProton/commit/05a27874798ffbffb8e64a37595bde6f16d5320a). The project retains its GPLv3 license in [LICENSE](LICENSE), original source notices and [upstream licensing notice](licenses/NotProton-NOTICE).
+The first native integration and the retained overlay shim derive from [NotProton](https://github.com/NotProtonNot/NotProton) v1.1.0 at commit [05a27874798ffbffb8e64a37595bde6f16d5320a](https://github.com/NotProtonNot/NotProton/commit/05a27874798ffbffb8e64a37595bde6f16d5320a). The project retains its GPLv3 license in [LICENSE](LICENSE), original source notices and [upstream licensing notice](licenses/NotProton-NOTICE).
+
+The native client uses [NotProton v1.3.1](https://github.com/NotProtonNot/NotProton/tree/bbcf0fd9a6cc5474f9fb9659e8045f3d209eef27) for WebUI routes, client recognition, shared utilities and compatibility manager initialization. The settings panel adapts the active tool query for Hedera. The offline platform check uses the appinfo reader from the same revision. The external connection, the settings service and the Wine bridge keep their existing contracts.
 
 The overlay shim also includes the upstream pipeline ownership fix from commit
 [f5a871a329bba165cf41b3f5e7b105b3c0cab7ba](https://github.com/NotProtonNot/NotProton/commit/f5a871a329bba165cf41b3f5e7b105b3c0cab7ba).

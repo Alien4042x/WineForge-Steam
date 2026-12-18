@@ -192,7 +192,9 @@ int main(int argc, char **argv) {
     int count = np_resolve_signatures((void *)image, (intptr_t)image, &profile, "steamclient.dylib", &resolved);
     int layout = 0;
     if (expected == 16 && count == expected) {
-        layout = np_compat_probe_tool_layout(np_lookup_address(&resolved, "CCompatManager::ResolveCompatToolForApp.local_redirect"), np_lookup_address(&resolved, "CCompatManager::GetOSListOverrideForApp.oslist_gate")) && np_compat_probe_enabled_off(np_lookup_address(&resolved, "CCompatManager::BIsCompatibilityToolEnabled"));
+        layout = np_compat_probe_tool_layout(np_lookup_address(&resolved, "CCompatManager::ResolveCompatToolForApp.local_redirect"), np_lookup_address(&resolved, "CCompatManager::GetOSListOverrideForApp.oslist_gate")) &&
+                 np_compat_probe_head_shift(np_lookup_address(&resolved, "CCompatManager::YldRegisterTool")) &&
+                 np_compat_probe_enabled_off(np_lookup_address(&resolved, "CCompatManager::BIsCompatibilityToolEnabled"));
     }
     if (json_output) {
         cJSON *result = cJSON_CreateObject();

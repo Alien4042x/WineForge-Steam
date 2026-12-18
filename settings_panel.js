@@ -131,7 +131,7 @@
 
   function snapshot(value, id) {
     if (!value || value.protocolVersion !== 1 || value.installationID !== config?.installationID
-      || value.appID !== String(id) || !HEX.test(value.revision)) throw new Error('Invalid WineForge settings response.');
+      || value.appID !== String(id) || !HEX.test(value.revision)) throw new Error('Invalid Hedera settings response.');
     const { overrides: o, effective: e } = value;
     const one = (v, values) => values.includes(v);
     const nullableBool = v => v === null || typeof v === 'boolean';
@@ -142,12 +142,12 @@
       || !one(o.dxmtSpatial, ['inherit', ...SPATIAL])
       || !one(e.backend, ['d3dmetal', 'dxmt', 'mullion']) || !one(e.upscaling, ['default', 'amd', 'nvidia'])
       || typeof e.wfusync !== 'boolean' || typeof e.metalHud !== 'boolean' || !SPATIAL.includes(e.dxmtSpatial))
-      throw new Error('Unsupported WineForge profile schema.');
+      throw new Error('Unsupported Hedera profile schema.');
     return value;
   }
 
   async function request(id, method = 'GET', data, revision, suffix = '') {
-    if (!configured || !appID(id)) throw new Error('Open WineForge and restart Steam to connect game settings.');
+    if (!configured || !appID(id)) throw new Error('Open Hedera and restart Steam to connect game settings.');
     // A cold launch or prefix preparation can hold the database lock longer
     // than the old five-second timeout. Only reads may be retried: a timed-out
     // mutation may still have committed after the browser stopped waiting.
@@ -162,26 +162,26 @@
         });
         if (!response.ok) {
           const messages = {
-            401: 'WineForge settings connection expired. Restart Steam through WineForge.',
-            403: 'WineForge settings connection changed. Restart Steam through WineForge.',
+            401: 'Hedera settings connection expired. Restart Steam through Hedera.',
+            403: 'Hedera settings connection changed. Restart Steam through Hedera.',
             409: 'Profile changed elsewhere. Reloaded; choose the setting again.',
-            422: 'WineForge rejected this profile combination. Reloaded the current settings.',
-            503: 'WineForge is busy preparing game settings. Reload the profile shortly.',
+            422: 'Hedera rejected this profile combination. Reloaded the current settings.',
+            503: 'Hedera is busy preparing game settings. Reload the profile shortly.',
           };
-          const error = new Error(messages[response.status] || `WineForge settings request failed (HTTP ${response.status}).`);
+          const error = new Error(messages[response.status] || `Hedera settings request failed (HTTP ${response.status}).`);
           error.status = response.status;
           error.conflict = response.status === 409;
           throw error;
         }
         // The local service must also impose the documented body-size limit.
         const text = await response.text();
-        if (text.length > 32768) throw new Error('WineForge response is too large.');
+        if (text.length > 32768) throw new Error('Hedera response is too large.');
         return snapshot(JSON.parse(text), id);
       } catch (error) {
         if (method === 'GET' && attempt === 0 &&
           (error.status === 503 || error.name === 'AbortError' || error.name === 'TypeError')) continue;
-        if (error.name === 'AbortError') throw new Error('WineForge settings timed out. Reload the profile.');
-        if (error.name === 'TypeError') throw new Error('Could not reach WineForge settings service. Reload the profile.');
+        if (error.name === 'AbortError') throw new Error('Hedera settings timed out. Reload the profile.');
+        if (error.name === 'TypeError') throw new Error('Could not reach Hedera settings service. Reload the profile.');
         throw error;
       } finally { clearTimeout(timeout); }
     }
@@ -203,7 +203,7 @@
       parent.appendChild(element); return element;
     };
     root.textContent = '';
-    const status = node('p', 'Loading WineForge game profile\u2026');
+    const status = node('p', 'Loading Hedera game profile\u2026');
     status.setAttribute('aria-live', 'polite');
     const controls = [];
     function select(field, label, values) {
@@ -224,17 +224,17 @@
       });
     }
     select('backend', 'Graphics backend', [['inherit', 'Automatic'], ['d3dmetal', 'D3DMetal'], ['dxmt', 'DXMT'], ['mullion', 'Mullion']]);
-    select('upscaling', 'Upscaling profile', [['inherit', 'Use WineForge default'], ['amd', 'AMD FSR'], ['nvidia', 'NVIDIA MetalFX']]);
+    select('upscaling', 'Upscaling profile', [['inherit', 'Use Hedera default'], ['amd', 'AMD FSR'], ['nvidia', 'NVIDIA MetalFX']]);
     select('wfusync', 'USync', [['inherit', 'Automatic'], ['on', 'On'], ['off', 'Off']]);
-    select('metalHud', 'Metal HUD (FPS)', [['inherit', 'Use WineForge default'], ['on', 'On'], ['off', 'Off']]);
-    select('dxmtSpatial', 'DXMT MetalFX spatial upscaler', [['inherit', 'Use WineForge default'], ['off', 'Off'], ['1.5', '1.5x'], ['1.72', '1.72x'], ['2.0', '2x'], ['3.0', '3x']]);
+    select('metalHud', 'Metal HUD (FPS)', [['inherit', 'Use Hedera default'], ['on', 'On'], ['off', 'Off']]);
+    select('dxmtSpatial', 'DXMT MetalFX spatial upscaler', [['inherit', 'Use Hedera default'], ['off', 'Off'], ['1.5', '1.5x'], ['1.72', '1.72x'], ['2.0', '2x'], ['3.0', '3x']]);
     const effective = node('p');
     const legacy = node('p');
     const refresh = node('button', 'Reload profile'); refresh.type = 'button';
     const migrate = node('button', 'Import recognized legacy settings'); migrate.type = 'button'; migrate.disabled = true;
     function paint(message) {
       if (state.disposed) return;
-      status.textContent = message || 'Saved in WineForge. Applies to future launches from either app.';
+      status.textContent = message || 'Saved in Hedera. Applies to future launches from either app.';
       const current = state.current;
       for (const { field, choice } of controls) {
         if (current) {
@@ -267,14 +267,14 @@
     }
     async function load(message) {
       if (state.busy || state.disposed) return;
-      state.busy = true; paint('Loading WineForge game profile\u2026');
+      state.busy = true; paint('Loading Hedera game profile\u2026');
       try { state.current = await request(state.appID); }
       catch (error) { state.current = null; message = error.message; }
       finally { state.busy = false; paint(message); }
     }
     async function save(changes) {
       if (state.busy || !state.current || state.disposed) return;
-      state.busy = true; paint('Saving WineForge profile\u2026');
+      state.busy = true; paint('Saving Hedera profile\u2026');
       let message, failed = false;
       try { state.current = await request(state.appID, 'PATCH', { protocolVersion: 1, appID: state.appID, changes }, state.current.revision); }
       catch (error) { message = error.message; failed = true; }
@@ -300,7 +300,7 @@
           message = 'Profile saved; launch options changed or cleanup could not be verified. Nothing was removed.';
         } else {
           await state.input.setLaunchOptions(cleanup.after.trim() === '%command%' ? '' : cleanup.after);
-          message = 'Legacy settings imported into the shared WineForge profile.';
+          message = 'Legacy settings imported into the shared Hedera profile.';
         }
       } catch (error) {
         message = committed ? 'Profile saved; Steam launch-option cleanup failed. Retry import to finish cleanup.' : error.message;

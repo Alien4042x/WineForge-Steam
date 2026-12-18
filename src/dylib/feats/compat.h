@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <mach-o/loader.h>
 
 // Manager tool array: base pointer at TOOL_ARRAY_OFF, count at TOOL_COUNT_OFF,
 // fixed per-entry stride from np_compat_tool_stride.
@@ -18,7 +19,8 @@
 #define COMPAT_PLATFORM_WINDOWS  0x1
 #define COMPAT_PLATFORM_MACOS    0x2
 
-// Tool entry fields ahead of the insertion point. These never move.
+// Gate, priority and labels form a separate group from install and platform.
+#define COMPAT_TOOL_HEAD_OFF        0x24
 #define COMPAT_TOOL_GATE_FLAGS_OFF  0x24
 #define COMPAT_TOOL_GATE_HIDDEN     0x1
 #define COMPAT_TOOL_PRIORITY_OFF    0x38
@@ -40,8 +42,11 @@ int np_compat_probe_tool_layout(uintptr_t appid_gate, uintptr_t oslist_gate);
 int np_compat_probe_enabled_off(uintptr_t bis_enabled);
 uint32_t np_compat_enabled_off(void);
 
-// Live position of a field by its reference offset. Fields ahead of the
-// insertion point come back unchanged.
+// Check the label fields after the install and platform layout is known.
+int np_compat_probe_head_shift(uintptr_t yld_register_tool);
+const char *np_compat_tool_name(const void *tool);
+
+// Map the field using the appropriate group from the verified layout.
 uint32_t np_compat_tool_off(uint32_t reference_off);
 
 // Live stride of the manager's tool array.
@@ -59,6 +64,11 @@ int  np_compat_load_tool_list(const char *path, const char *tools_dir);
 // no longer in it.
 int  np_compat_ensure_tool_manifest(void);
 void np_compat_force_enable(void *compat_mgr);
+
+// Check the owner before handling the first compatibility query.
+int  np_compat_bind_manager(const struct mach_header_64 *mh, intptr_t slide,
+                            uintptr_t bis_enabled);
+bool np_compat_is_manager(const void *obj);
 
 // Platform bitmask for an app. Reports 0 when the function was not resolved,
 // which reads as "cannot say" rather than as every platform at once.
@@ -100,17 +110,10 @@ const char *np_compat_app_mapping(void *compat_mgr, uint32_t appid);
 void np_compat_set_mapping_fn(uintptr_t set_compat_tool_mapping);
 void np_compat_map_tool(void *compat_mgr, uint32_t appid, const char *tool_name);
 
-// CCompatManager::YldRegisterTool, resolved at install time.
-void np_compat_set_register_fn(uintptr_t yld_register_tool);
+// Observe the tool imported by Steam. A missing entry cannot establish readiness.
+void np_compat_observe_wineforge(void *compat_mgr);
 
-// Registers every tool in the app's list into the given manager once. The local
-// compatibilitytools.d scan uses a different instance than the dropdown reads
-// and does not run on every launch, so this registers into the right one.
-void np_compat_register_wineforge(void *compat_mgr);
-
-// The manager the properties page enumerates, or NULL before the first compat
-// query. Captured at registration, not construction (the compatibilitytools.d
-// scan builds a different instance).
+// The manager seen by the latest compatibility query.
 void *np_compat_manager(void);
 
 // The first tool in the app's list the manager holds, or NULL.
