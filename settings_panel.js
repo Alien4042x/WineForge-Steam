@@ -136,6 +136,7 @@
     const one = (v, values) => values.includes(v);
     const nullableBool = v => v === null || typeof v === 'boolean';
     if ((value.mullionAvailable !== undefined && typeof value.mullionAvailable !== 'boolean')
+      || (value.automaticD3DMetal !== undefined && typeof value.automaticD3DMetal !== 'boolean')
       || !o || !e || !one(o.backend, ['inherit', 'd3dmetal', 'dxmt', 'mullion'])
       || !one(o.upscaling, ['inherit', 'default', 'amd', 'nvidia'])
       || !nullableBool(o.wfusync) || !nullableBool(o.metalHud)
@@ -216,8 +217,9 @@
         const previous = node('option', 'Existing neutral profile', choice);
         previous.value = 'default'; previous.hidden = true; previous.disabled = true;
       }
-      choice.disabled = true; controls.push({ field, choice });
+      choice.disabled = true; controls.push({ field, choice, row });
       choice.addEventListener('change', () => {
+        if (choice.disabled) return;
         const value = ['wfusync', 'metalHud'].includes(field)
           ? choice.value === 'inherit' ? null : choice.value === 'on' : choice.value;
         void save({ [field]: value });
@@ -236,12 +238,18 @@
       if (state.disposed) return;
       status.textContent = message || 'Saved in Hedera. Applies to future launches from either app.';
       const current = state.current;
-      for (const { field, choice } of controls) {
+      const automatic = current?.automaticD3DMetal === true && current.effective.backend === 'd3dmetal';
+      for (const { field, choice, row } of controls) {
+        if (field === 'upscaling' || field === 'dxmtSpatial') {
+          row.hidden = !current || automatic;
+          // The Steam panel stylesheet gives WFSteamRow an explicit flex display.
+          row.style.display = row.hidden ? 'none' : '';
+        }
         if (current) {
           const value = current.overrides[field];
           choice.value = ['wfusync', 'metalHud'].includes(field) ? value === null ? 'inherit' : value ? 'on' : 'off' : value;
         }
-        choice.disabled = state.busy || !current
+        choice.disabled = state.busy || !current || row.hidden
           || (field === 'dxmtSpatial' && current.effective.backend !== 'dxmt')
           || (field === 'upscaling' && current.effective.backend === 'mullion');
         if (field === 'backend') {
@@ -255,7 +263,7 @@
       }
       if (current) {
         const e = current.effective;
-        effective.textContent = `Effective: ${e.backend === 'dxmt' ? 'DXMT' : e.backend === 'mullion' ? 'Mullion' : 'D3DMetal'} \u00b7 ${e.upscaling} \u00b7 USync ${e.wfusync ? 'on' : 'off'} \u00b7 HUD ${e.metalHud ? 'on' : 'off'}`;
+        effective.textContent = `Effective: ${e.backend === 'dxmt' ? 'DXMT' : e.backend === 'mullion' ? 'Mullion' : 'D3DMetal'} \u00b7 ${automatic ? 'Upscaling in game' : e.upscaling} \u00b7 USync ${e.wfusync ? 'on' : 'off'} \u00b7 HUD ${e.metalHud ? 'on' : 'off'}`;
       }
       const preview = previewLegacyLaunchOptions(state.input.getLaunchOptions());
       legacy.textContent = preview.warnings.join(' ');

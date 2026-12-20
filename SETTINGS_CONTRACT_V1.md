@@ -91,6 +91,13 @@ field. Saved Mullion profiles remain editable if the runtime is missing.
 Mullion uses the default upscaling profile with DXMT spatial scaling off.
 Switching back restores the saved overrides.
 
+The optional top-level boolean `automaticD3DMetal` advertises host-managed
+upscaling. When true and the effective backend is D3DMetal, the host prepares
+the NVIDIA compatibility profile (`effective.upscaling` is `nvidia`). Games
+can select their own supported upscaler. The panel hides and disables both
+upscaling rows and preserves stored overrides across backend changes. Other
+backends and hosts that omit this field or return false keep their usual controls.
+
 Game override precedes inherited defaults. Keep current advanced-env inheritance
 for untouched fields. An explicit panel on/off change normalizes conflicting
 per-game environment entries for that same managed field before setting the

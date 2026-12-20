@@ -12,7 +12,7 @@
   },
   "sourceTreeSHA256": {
     "compat_run.sh": "b0cc9ef8a3ee019d0d1de53752ea071061d9cb35b8930978cd78e9a573298d9c",
-    "settings_panel.js": "740cbdb28c024a334173731deb28e5fc3882fae0c11c9498f0e19eb30c0932bd",
+    "settings_panel.js": "106086613d9d66173ad2b44d6986d5fd481e1eb4f4cbe723ae29699b8508878e",
     "src/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "src/NOTICE": "6681d9a049f2d3de479f9b0e8bfb6e38de538b2e8aa04ac6da2c32427aee0206",
     "src/dylib/core/loader.c": "c05f6503caf7c5944ed4f9772253b8f295de57f4e7ea7d040bfb69969ca54a5f",
@@ -61,7 +61,7 @@
     "src/dylib/util/peicon.h": "23b7b2320cd38b0e7631338fdc97c17286fa771e85a19ebe0de9d2950abc5403",
     "src/dylib/util/ptr.h": "f934dcd71ca1743614cfe50a6bbeaab049c1264ffe9cf3343925dffa9a7ba2d1",
     "src/dylib/version.h": "085cf1b3ae12bed392f8c40695c03fa80b5c847450d5fdedc026a958415652c8",
-    "src/overlay/overlay_shim.m": "9a61bd8644a2d4efd636520f920da502510231f24664220ab92755e791249ca0",
+    "src/overlay/overlay_shim.m": "1e81daa1671107d3e27897896ba893bb8e1758c36f537ea7eeb5827d58247a13",
     "src/vendor/cJSON.c": "607e756460fa0de37d20a7a9181f2de29c97bfb7ce5a0e6c2f548243836cd852",
     "src/vendor/cJSON.h": "25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee",
     "src/overlay/tests/ownership.m": "0fadc6fd2b4eef42800e85434b508f5cc890a6a5c100e44bbceea2dea501e289",
@@ -99,5 +99,10 @@
     },
     "scope": "WebUI routes, resolver, client checks, file reading, embedded scripts, per-game active tool selection and the first compatibility query during client startup. The appinfo reader is an offline test only.",
     "retained": "Hedera external registration, profile service, compatibility tool ID, native launch and overlay. Wine-side modules are separate."
+  },
+  "overlayMetal4QueueUpdate": {
+    "commit": "cb9839d8125d7994d32951af6d7b68e0d82e10c7",
+    "sourceSHA256": "1e81daa1671107d3e27897896ba893bb8e1758c36f537ea7eeb5827d58247a13",
+    "previousSourceSHA256": "9a61bd8644a2d4efd636520f920da502510231f24664220ab92755e791249ca0"
   }
 }

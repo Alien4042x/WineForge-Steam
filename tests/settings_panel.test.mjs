@@ -16,7 +16,7 @@ function api(handler = () => { throw Error('Unexpected network request'); }, des
   return vm.runInNewContext(source, { fetch: handler, AbortController, setTimeout, clearTimeout })(descriptor);
 }
 class Element {
-  constructor(tag, document) { this.tag = tag; this.ownerDocument = document; this.children = []; this.events = {}; this.attributes = {}; }
+  constructor(tag, document) { this.tag = tag; this.ownerDocument = document; this.children = []; this.events = {}; this.attributes = {}; this.style = {}; this.hidden = false; }
   set textContent(value) { this.text = value; this.children = []; }
   get textContent() { return this.text || this.children.map(child => child.textContent).join(' '); }
   appendChild(child) { this.children.push(child); return child; }
@@ -54,6 +54,61 @@ test('mount reads canonical settings once and never auto-writes options', async 
   assert.doesNotMatch(element.textContent, /WineForge/);
   assert.match(element.textContent, /Use Hedera default/);
   assert.equal(control(element, 'dxmtSpatial').disabled, true);
+});
+
+function settingRow(element, field) {
+  const choice = control(element, field);
+  return element.children.find(row => row.children.includes(choice));
+}
+
+test('automatic D3DMetal leaves upscaling to the game and preserves other profiles', async () => {
+  for (const saved of ['inherit', 'default', 'amd', 'nvidia']) {
+    const current = baseSnapshot(), element = root(), changes = [];
+    current.automaticD3DMetal = true;
+    current.effective.upscaling = 'nvidia';
+    current.overrides.upscaling = saved;
+    current.overrides.dxmtSpatial = '1.72';
+    const panel = api(async (_, options) => {
+      if (options.method === 'PATCH') {
+        const change = JSON.parse(options.body).changes;
+        changes.push(change);
+        current.overrides.backend = current.effective.backend = change.backend;
+        current.effective.upscaling = change.backend === 'dxmt' ? 'default' : 'nvidia';
+      }
+      return mockResponse(current);
+    });
+    panel.mount(element, { appID: '730', getLaunchOptions: () => '' });
+    assert.ok(settingRow(element, 'upscaling').hidden);
+    await flush();
+    const backend = control(element, 'backend');
+    for (const next of ['dxmt', 'd3dmetal']) {
+      const auto = next === 'dxmt';
+      for (const field of ['upscaling', 'dxmtSpatial']) {
+        const row = settingRow(element, field);
+        assert.equal(row.hidden, auto);
+        assert.equal(row.style.display, auto ? 'none' : '');
+        assert.equal(control(element, field).disabled, auto);
+        if (auto) control(element, field).events.change();
+      }
+      assert.equal(control(element, 'upscaling').value, saved);
+      assert.equal(control(element, 'dxmtSpatial').value, '1.72');
+      assert.ok(!backend.disabled && !control(element, 'metalHud').disabled);
+      backend.value = next; backend.fire('change'); await flush();
+    }
+    assert.ok(settingRow(element, 'upscaling').hidden);
+    assert.match(element.textContent, /Effective: D3DMetal · Upscaling in game/);
+    assert.deepEqual(changes, [{ backend: 'dxmt' }, { backend: 'd3dmetal' }]);
+  }
+});
+
+test('older and opt-out hosts retain manual D3DMetal selection', async () => {
+  for (const automaticD3DMetal of [undefined, false]) {
+    const element = root();
+    api(async () => mockResponse({ ...baseSnapshot(), automaticD3DMetal })).mount(element,
+      { appID: '730', getLaunchOptions: () => '' }); await flush();
+    assert.ok(!settingRow(element, 'upscaling').hidden && !control(element, 'upscaling').disabled);
+    assert.match(element.textContent, /Effective: D3DMetal · default/);
+  }
 });
 
 test('Mullion follows ARM availability and preserves inactive overrides on a round trip', async () => {
@@ -206,7 +261,8 @@ test('missing descriptor makes no request and disables setting controls', async 
 
 test('foreign origin/nonces, unknown protocol and profile values fail closed', async () => {
   for (const bad of [{ protocolVersion: 2 }, { installationID: 'f'.repeat(64) }, { appID: '999' },
-    { revision: 'old' }, { mullionAvailable: 'true' }, { effective: { ...baseSnapshot().effective, backend: 'dxvk' } }]) {
+    { revision: 'old' }, { mullionAvailable: 'true' }, { automaticD3DMetal: 'true' },
+    { effective: { ...baseSnapshot().effective, backend: 'dxvk' } }]) {
     const element = root(); api(async () => mockResponse({ ...baseSnapshot(), ...bad })).mount(element,
       { appID: '730', getLaunchOptions: () => '', setLaunchOptions: () => assert.fail('No write') }); await flush();
     assert.equal(control(element, 'backend').disabled, true);
@@ -268,8 +324,8 @@ test('failed Steam cleanup preserves the committed profile and reports pending c
 test('actual C-expanded Steam component wires AppID and typed settings requests', async () => {
   const componentPath = process.env.WINEFORGE_SETTINGS_COMPONENT || new URL('../build/settings-component-v1.js', import.meta.url);
   const native = fs.readFileSync(componentPath, 'utf8');
-  const calls = [], writes = [];
-  const context = vm.createContext({ fetch: async (url, options) => { calls.push({ url, options }); return mockResponse(baseSnapshot()); },
+  const calls = [], writes = [], current = baseSnapshot();
+  const context = vm.createContext({ fetch: async (url, options) => { calls.push({ url, options }); return mockResponse(current); },
     AbortController, setTimeout, clearTimeout,
     i: { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     SteamClient: { Apps: { SetAppLaunchOptions: (id, value) => writes.push({ id, value }) } } });
@@ -282,6 +338,13 @@ test('actual C-expanded Steam component wires AppID and typed settings requests'
   const hud = control(element, 'metalHud'); hud.value = 'on'; hud.fire('change'); await flush();
   assert.equal(calls[1].options.method, 'PATCH');
   assert.deepEqual(JSON.parse(calls[1].options.body).changes, { metalHud: true });
+  current.automaticD3DMetal = true;
+  current.overrides.upscaling = 'amd';
+  current.effective.upscaling = 'nvidia';
+  button(element, 'Reload profile').fire('click'); await flush();
+  assert.ok(settingRow(element, 'upscaling').hidden && control(element, 'upscaling').disabled);
+  assert.match(element.textContent, /Effective: D3DMetal · Upscaling in game/);
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'PATCH', 'GET']);
   assert.deepEqual(writes, []);
   assert.equal(context.Component({ details: { ...details, strCompatToolName: 'foreign-proton' } }), null);
   assert.equal(context.Component({ details: { ...details, strCompatToolName: '', vecPlatforms: ['osx'] } }), null);
