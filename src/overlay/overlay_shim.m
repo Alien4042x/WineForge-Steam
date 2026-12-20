@@ -271,7 +271,7 @@ static Class queue_class;
 static Class command_buffer_class;
 static Class encoder_class;
 static Class drawable_class;
-static Class mtl4_queue_class;
+static atomic_int mtl4_queue_hooked;
 
 static int stage_claimed(Class seen, Class *held, const char *stage)
 {
@@ -717,14 +717,18 @@ static void ensure_drawable_hooks(id drawable)
 
 static void ensure_mtl4_queue_hooks(id queue)
 {
-	if (queue == nil || !stage_claimed(object_getClass(queue), &mtl4_queue_class, "mtl4 queue"))
-		return;
+	static dispatch_once_t once;
+	if (queue == nil) return;
 
-	int hooked = interpose(mtl4_queue_class, "signalDrawable:", (IMP)hook_signal_drawable,
-	                       (IMP *)&next_signal_drawable);
-
-	shim_log("overlay_shim ensure_mtl4_queue_hooks: %s hooks=%d\n",
-	        class_getName(mtl4_queue_class), hooked);
+	/* Late Steam initialization can race the game's first queue. */
+	dispatch_once(&once, ^{
+		Class cls = object_getClass(queue);
+		int hooked = interpose(cls, "signalDrawable:", (IMP)hook_signal_drawable,
+		                       (IMP *)&next_signal_drawable);
+		atomic_store(&mtl4_queue_hooked, hooked);
+		shim_log("overlay_shim ensure_mtl4_queue_hooks: %s hooks=%d\n",
+		        class_getName(cls), hooked);
+	});
 }
 
 static void ensure_device_hooks(id device)
@@ -1000,7 +1004,20 @@ __attribute__((visibility("default"))) void np_overlay_shim_install(void)
 	static atomic_int installed;
 	if (!wf_overlay_active || overlay_header == NULL ||
 	    atomic_exchange_explicit(&installed, 1, memory_order_acq_rel)) return;
-	ensure_device_hooks(MTLCreateSystemDefaultDevice());
+	id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+	const char *backend = getenv("ACTIVE_GRAPHICS_BACKEND");
+	/* D3DMetal may already have its presentation queue when Steam initializes.
+	 * Resolve its class once so signalDrawable: also covers existing queues. */
+	if (backend && !strcmp(backend, "d3dmetal") && !atomic_load(&mtl4_queue_hooked)) {
+		SEL create = sel_registerName("newMTL4CommandQueue");
+		if ([device respondsToSelector:create]) {
+			id queue = ((new_mtl4_queue_fn)objc_msgSend)(device, create);
+			ensure_mtl4_queue_hooks(queue);
+			[queue release];
+		}
+	}
+	ensure_device_hooks(device);
+	[device release];
 	apply_overlay_interposes();
 	kick_renderer_metal_hooks();
 	report_renderer_chain();
